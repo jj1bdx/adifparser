@@ -25,11 +25,19 @@ type baseADIFReader struct {
 	version string
 	// Record count
 	records int
+	// Sticky error from init/readHeader; surfaced on the next ReadRecord
+	// call so a malformed header or unreadable input is not silently dropped.
+	firstErr error
 }
 
 type dedupeADIFReader struct {
 	baseADIFReader
-	// Store seen entities
+	// Set of fingerprints already seen for this reader.
+	// Lifetime expectation: this map grows monotonically for the life of the
+	// reader (one ~64-byte hex entry per unique record, plus map overhead).
+	// Callers planning to ingest very large or potentially adversarial inputs
+	// should bound the reader's lifetime accordingly, or wrap with their own
+	// LRU; this implementation has no eviction.
 	seen map[string]bool
 }
 
@@ -51,10 +59,17 @@ type elementData struct {
 }
 
 func (ardr *baseADIFReader) ReadRecord() (ADIFRecord, error) {
+	if ardr.firstErr != nil {
+		return nil, ardr.firstErr
+	}
+
 	record := NewADIFRecord()
 
 	if !ardr.headerRead {
 		ardr.readHeader()
+		if ardr.firstErr != nil {
+			return nil, ardr.firstErr
+		}
 	}
 
 	foundeor := false
@@ -68,7 +83,7 @@ func (ardr *baseADIFReader) ReadRecord() (ADIFRecord, error) {
 			}
 			return nil, err
 		}
-		if element.name == "eor" && !element.hasValue {
+		if element.name == "eor" {
 			foundeor = true
 			break
 		}
@@ -145,7 +160,7 @@ func (ardr *baseADIFReader) init(r io.Reader) {
 	// check header
 	filestart, err := ardr.rdr.Peek(1)
 	if err != nil {
-		// TODO: Log the error somewhere
+		ardr.firstErr = err
 		return
 	}
 	ardr.noHeader = filestart[0] == '<'
@@ -159,10 +174,10 @@ func (ardr *baseADIFReader) readHeader() {
 	for !foundeoh {
 		element, err := ardr.readElement()
 		if err != nil {
-			// TODO: Log the error somewhere
+			ardr.firstErr = err
 			return
 		}
-		if element.name == "eoh" && !element.hasValue {
+		if element.name == "eoh" {
 			foundeoh = true
 			break
 		}

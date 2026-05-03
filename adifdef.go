@@ -29,21 +29,21 @@ var typeCodeMap = map[byte]int{
 	'L': ADIFLocation,
 }
 
-var ADIFfieldOrder []string
-var ADIFfieldInfo map[string]fieldMetadata
+var adifFieldOrder []string
+var adifFieldInfo map[string]fieldMetadata
 
 func addField(name string, datatype int) {
-	for _, n := range ADIFfieldOrder {
+	for _, n := range adifFieldOrder {
 		if name == n {
 			panic(fmt.Sprintf("Duplicate field name %s.", name))
 		}
 	}
-	ADIFfieldOrder = append(ADIFfieldOrder, name)
-	ADIFfieldInfo[name] = fieldMetadata{name, datatype}
+	adifFieldOrder = append(adifFieldOrder, name)
+	adifFieldInfo[name] = fieldMetadata{name, datatype}
 }
 
 func isStandardADIFField(name string) bool {
-	for _, n := range ADIFfieldOrder {
+	for _, n := range adifFieldOrder {
 		if name == n {
 			return true
 		}
@@ -52,7 +52,7 @@ func isStandardADIFField(name string) bool {
 }
 
 func init() {
-	ADIFfieldInfo = make(map[string]fieldMetadata)
+	adifFieldInfo = make(map[string]fieldMetadata)
 
 	// Common fields first
 	addField("call", ADIFString)

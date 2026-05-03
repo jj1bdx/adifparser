@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"sort"
-	"strings"
 )
 
 // Public interface for ADIFRecords
@@ -47,7 +46,7 @@ func serializeField(name string, value string) string {
 // Print an ADIFRecord as a string
 func (r *baseADIFRecord) ToString() string {
 	var record bytes.Buffer
-	for _, n := range ADIFfieldOrder {
+	for _, n := range adifFieldOrder {
 		if v, ok := r.values[n]; ok {
 			record.WriteString(serializeField(n, v))
 		}
@@ -69,26 +68,33 @@ func (r *baseADIFRecord) ToString() string {
 	return record.String()
 }
 
-// Get fingerprint of ADIFRecord
+// Get fingerprint of ADIFRecord.
+// The hash input includes field-name framing and a NUL separator so two
+// distinct field maps cannot serialize to the same byte string (avoids
+// collisions when values legally contain the previous '|' delimiter or
+// when a missing field is indistinguishable from an empty one). Values
+// are ASCII-uppercased before hashing so callsigns, bands, and modes
+// from loggers using different case conventions still dedupe.
 func (r *baseADIFRecord) Fingerprint() string {
 	fpfields := []string{
 		"call", "station_callsign", "band",
 		"freq", "mode", "qso_date", "time_on",
 		"time_off"}
-	fpvals := make([]string, 0, len(fpfields))
+	h := sha256.New()
 	for _, f := range fpfields {
-		if n, ok := r.values[f]; ok {
-			fpvals = append(fpvals, n)
+		if v, ok := r.values[f]; ok {
+			h.Write([]byte(f))
+			h.Write([]byte{'='})
+			h.Write(bStrictToUpper([]byte(v)))
+			h.Write([]byte{0})
 		}
 	}
-	fptext := strings.Join(fpvals, "|")
-	h := sha256.New()
-	h.Write([]byte(fptext))
 	return hex.EncodeToString(h.Sum(nil))
 }
 
 // Get a value
 func (r *baseADIFRecord) GetValue(name string) (string, error) {
+	name = string(bStrictToLower([]byte(name)))
 	if v, ok := r.values[name]; ok {
 		return v, nil
 	}
@@ -97,7 +103,7 @@ func (r *baseADIFRecord) GetValue(name string) (string, error) {
 
 // Set a value
 func (r *baseADIFRecord) SetValue(name string, value string) {
-	r.values[strings.ToLower(name)] = value
+	r.values[string(bStrictToLower([]byte(name)))] = value
 }
 
 // Get all of the present field names
@@ -113,6 +119,7 @@ func (r *baseADIFRecord) GetFields() []string {
 
 // Delete a field (from the internal map)
 func (r *baseADIFRecord) DeleteField(name string) (bool, error) {
+	name = string(bStrictToLower([]byte(name)))
 	if _, ok := r.values[name]; ok {
 		delete(r.values, name)
 		return true, nil

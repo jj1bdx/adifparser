@@ -8,6 +8,7 @@ import (
 )
 
 var ErrOutputStarted = errors.New("output already started")
+var ErrCommentContainsTag = errors.New("comment contains <eoh> or <eor> tag")
 
 // Basic writer type
 type ADIFWriter interface {
@@ -46,6 +47,10 @@ func (writer *baseADIFWriter) Flush() error {
 func (writer *baseADIFWriter) SetComment(comment string) error {
 	if writer.started {
 		return ErrOutputStarted
+	}
+	cb := []byte(comment)
+	if bContainsCI(cb, []byte("<eoh>")) || bContainsCI(cb, []byte("<eor>")) {
+		return ErrCommentContainsTag
 	}
 	fmt.Fprintf(writer.writer, "%s<eoh>\n", comment)
 	return nil
