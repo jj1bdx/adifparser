@@ -58,6 +58,8 @@ func (ardr *baseADIFReader) ReadRecord() (ADIFRecord, error) {
 	}
 
 	foundeor := false
+	fieldCount := 0
+	totalBytes := 0
 	for !foundeor {
 		element, err := ardr.readElement()
 		if err != nil {
@@ -71,6 +73,15 @@ func (ardr *baseADIFReader) ReadRecord() (ADIFRecord, error) {
 			break
 		}
 		if element.hasValue {
+			if fieldCount >= maxFieldsPerRecord {
+				return nil, ErrTooManyFieldsInRecord
+			}
+			nbytes := len(element.name) + len(element.value)
+			if totalBytes+nbytes > maxRecordBytes {
+				return nil, ErrRecordTooLarge
+			}
+			totalBytes += nbytes
+			fieldCount++
 			// TODO: accomodate types
 			record.values[element.name] = element.value
 		}
@@ -87,12 +98,16 @@ var ErrUnknownColons = errors.New("unknown colons in the tag")
 var ErrFieldLengthExceedsMax = errors.New("field length exceeds maximum")
 var ErrFieldNameTooLong = errors.New("field name exceeds maximum length")
 var ErrFieldLengthStringTooLong = errors.New("field length string exceeds maximum length")
+var ErrTooManyFieldsInRecord = errors.New("record exceeds maximum number of fields")
+var ErrRecordTooLarge = errors.New("record exceeds maximum total size")
 
 // Parser caps to bound memory consumption on untrusted input.
 const (
 	maxFieldValueLength    = 1048576
 	maxFieldNameLength     = 256
 	maxFieldLengthStrBytes = 12
+	maxFieldsPerRecord     = 1024
+	maxRecordBytes         = 4 * 1024 * 1024
 )
 
 func (ardr *dedupeADIFReader) ReadRecord() (ADIFRecord, error) {
