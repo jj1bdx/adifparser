@@ -84,6 +84,16 @@ func (ardr *baseADIFReader) ReadRecord() (ADIFRecord, error) {
 var ErrInvalidFieldLength = errors.New("invalid field length")
 var ErrTypeCodeExceedOneByte = errors.New("ADIF typecode exceeds one byte")
 var ErrUnknownColons = errors.New("unknown colons in the tag")
+var ErrFieldLengthExceedsMax = errors.New("field length exceeds maximum")
+var ErrFieldNameTooLong = errors.New("field name exceeds maximum length")
+var ErrFieldLengthStringTooLong = errors.New("field length string exceeds maximum length")
+
+// Parser caps to bound memory consumption on untrusted input.
+const (
+	maxFieldValueLength    = 1048576
+	maxFieldNameLength     = 256
+	maxFieldLengthStrBytes = 12
+)
 
 func (ardr *dedupeADIFReader) ReadRecord() (ADIFRecord, error) {
 	for {
@@ -199,6 +209,9 @@ func (ardr *baseADIFReader) readElement() (*elementData, error) {
 				foundcolonnum++
 				data.hasValue = true
 			} else {
+				if len(fieldname) >= maxFieldNameLength {
+					return nil, ErrFieldNameTooLong
+				}
 				fieldname = append(fieldname, c)
 			}
 		case 1:
@@ -209,6 +222,9 @@ func (ardr *baseADIFReader) readElement() (*elementData, error) {
 				data.hasType = true
 			} else {
 				if c >= '0' && c <= '9' {
+					if len(fieldlenstr) >= maxFieldLengthStrBytes {
+						return nil, ErrFieldLengthStringTooLong
+					}
 					fieldlenstr = append(fieldlenstr, c)
 				} else {
 					return nil, ErrInvalidFieldLength
@@ -241,6 +257,9 @@ func (ardr *baseADIFReader) readElement() (*elementData, error) {
 		fieldlength, err = strconv.Atoi(string(fieldlenstr))
 		if err != nil {
 			return nil, err
+		}
+		if fieldlength > maxFieldValueLength {
+			return nil, ErrFieldLengthExceedsMax
 		}
 		data.valueLength = fieldlength
 
